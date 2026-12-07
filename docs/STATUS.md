@@ -35,7 +35,7 @@ Google Cloud project: MetaMaps (`metamaps-458307`).
       Geocoding, Places, Places (New)
 - [x] Daily quotas: Places legacy 100/day; Places (New) SearchText, SearchNearby, GetPlace
       30/day each; Geocoding 300/day; Maps JS 300/day
-- [ ] Budget alert ($5)
+- [x] Budget alert ($5)
 - [ ] Create a real Map ID (Map Management) and replace `DEMO_MAP_ID` in app.js
 - [ ] After the new version ships: disable Places API (Legacy) or set its quota to 0
 
