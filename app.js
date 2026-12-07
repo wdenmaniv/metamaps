@@ -41,6 +41,7 @@ const state = {
   searchId: 0,
   movingProgrammatically: false,
   selectedIndex: -1,
+  locationInfo: "not requested",
   userActed: false, // the user searched, tapped a category or moved the map
   userDot: null,
 };
@@ -71,6 +72,7 @@ async function init() {
 
   // Use the location if it arrives quickly; otherwise start at the fallback and move later.
   const quick = await Promise.race([locationPromise, wait(8000).then(() => null)]);
+  debugLog(`start: ${quick ? "at your location" : "fallback (San Francisco)"}; secure=${window.isSecureContext}; ua=${navigator.userAgent}`);
   map = new Map(document.getElementById("map"), {
     center: quick || FALLBACK_CENTER,
     zoom: 14,
@@ -101,13 +103,31 @@ async function init() {
   }
 }
 
-function requestLocation() {
+// Resolves to {lat, lng, accuracy} or null. Never rejects. Records what happened in
+// state.locationInfo so problems can be shown on screen.
+function requestLocation(timeoutMs = 0) {
   return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(null);
+    if (!window.isSecureContext || !navigator.geolocation) {
+      state.locationInfo = "not supported in this browser";
+      return resolve(null);
+    }
+    state.locationInfo = "waiting for permission or GPS…";
+    let done = false;
+    const finish = (loc, info) => {
+      if (done) return;
+      done = true;
+      state.locationInfo = info;
+      debugLog(`location: ${info}`);
+      resolve(loc);
+    };
+    if (timeoutMs) setTimeout(() => finish(null, "timed out"), timeoutMs);
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => resolve(null),
-      { maximumAge: 300000 }
+      (pos) => finish(
+        { lat: pos.coords.latitude, lng: pos.coords.longitude },
+        `found ${pos.coords.latitude.toFixed(3)}, ${pos.coords.longitude.toFixed(3)} (±${Math.round(pos.coords.accuracy)} m)`
+      ),
+      (err) => finish(null, ["", "blocked", "unavailable", "timed out"][err.code] || err.message),
+      { maximumAge: 60000 }
     );
   });
 }
@@ -132,14 +152,38 @@ function showUserDot(loc) {
 
 async function locateMe() {
   els.locate.disabled = true;
-  const loc = await requestLocation();
+  setStatus("Finding your location…", "loading");
+  const loc = await requestLocation(20000);
   els.locate.disabled = false;
-  if (!loc) {
-    setStatus("Location unavailable. Allow location access for this site in your browser settings.", "error");
-    return;
+  if (loc) {
+    setView("map");
+    return goToLocation(loc);
   }
-  setView("map");
-  goToLocation(loc);
+  const info = state.locationInfo;
+  if (info === "blocked") {
+    setStatus("Location is blocked for this site. iPhone: Settings → Privacy & Security → " +
+      "Location Services → Safari Websites → While Using. Then in Safari tap aA → " +
+      "Website Settings → Location → Allow, and reload.", "error");
+  } else if (info === "timed out") {
+    setStatus("Couldn't get your location in time. If no permission pop-up appeared, " +
+      "open this page directly in Safari (not inside another app) and try again.", "error");
+  } else {
+    setStatus(`Couldn't get your location (${info}).`, "error");
+  }
+  setView("list"); // on phones, make sure the message is visible
+}
+
+// Add ?debug to the URL to see location and search events on screen.
+const DEBUG = new URLSearchParams(location.search).has("debug");
+function debugLog(msg) {
+  if (!DEBUG) return;
+  let box = document.getElementById("debug-log");
+  if (!box) {
+    box = el("pre", "", "");
+    box.id = "debug-log";
+    document.body.append(box);
+  }
+  box.textContent += `${new Date().toLocaleTimeString()} ${msg}\n`;
 }
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -224,6 +268,7 @@ async function runSearch(query) {
   setStatus("Searching…", "loading");
 
   const bounds = map.getBounds();
+  debugLog(`search "${query}" centred on ${map.getCenter().toUrlValue(3)}`);
   let places;
   try {
     places = MOCK
