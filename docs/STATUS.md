@@ -31,6 +31,15 @@ Last updated: 2026-12-07
 - [ ] Google Cloud: key website restrictions include the production domain and Vercel
       preview domains (e.g. `metamaps-*-will-denmans-projects.vercel.app/*`)
 - [ ] Google Cloud: set a budget alert
+- [ ] Google Cloud: set daily quotas at or under the free tier so usage can never be billed
+      (Places API (New) Text Search ~30/day, Geocoding ~300/day, Maps JS loads ~300/day)
+
+## Cost notes (checked 2026-12-07)
+- Google gives free monthly usage per SKU: Essentials 10,000, Pro 5,000, Enterprise 1,000.
+  Billing account must still be linked. Quotas stop requests instead of charging.
+- `rating` / `userRatingCount` are most likely Enterprise-tier fields → ~1,000 free searches/month
+  if each search is ONE Text Search call. The current 25-call grid would allow only ~40.
+- Development uses fixture data (no API calls) so building costs nothing.
 - [ ] GitHub: install the Claude GitHub App on wdenmaniv/metamaps so Claude can push branches
 - [ ] Vercel: confirm the project is still connected to the repo and builds previews for branches
 
