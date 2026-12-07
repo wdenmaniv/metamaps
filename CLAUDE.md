@@ -1,7 +1,7 @@
 # Meta Maps — notes for Claude sessions
 
 Mobile-first web app: search Google Places for the visible map area and rank results by
-**review count** (not star rating). No sign-in, no backend (yet).
+**review count** (not star rating). No sign-in. Small serverless backend for other review sites.
 
 ## Read first
 - `docs/STATUS.md`: current state, known problems, account checklist, roadmap. Keep it updated
@@ -15,12 +15,20 @@ Mobile-first web app: search Google Places for the visible map area and rank res
   "X in Y" geocodes Y first. Markers are `AdvancedMarkerElement` (Map ID "MetaMaps",
   `570f0812d63e49e50e40eb33`, vector).
 - `?mock` in the URL = sample data, no Places calls. Use it for UI work.
+- Other review sites: `api/ratings.js` (Vercel Node function, CommonJS, no package.json) looks a
+  place up on each provider whose key is set in Vercel env vars (`YELP_API_KEY`,
+  `TRIPADVISOR_API_KEY`, optional `TRIPADVISOR_API_BASE`, `ALLOWED_HOSTS`). Matching by name +
+  distance in `api/_lib/match.js`; providers in `api/_lib/providers.js` (Tripadvisor adapter is
+  UNTESTED, written against the old Content API shape). Responses CDN-cached 7 days, browser
+  localStorage 7 days. Only answers requests from metamaps*.vercel.app pages.
+- Client side: `sources.js` fetches per place and computes the combined score
+  (review-weighted average, rating scaled to 5). No keys set → Google only + "Find on" links.
 - Hosting: Vercel, auto-deploys `main`. Branch pushes get Vercel preview URLs.
 - Browser key is referrer-restricted to `https://*.vercel.app/*` and to 4 APIs, with daily
   quotas (Text/Nearby/GetPlace 30, Geocoding 300, Maps JS 300). It won't work from localhost.
 
 ## Testing in a cloud session
-Serve the files through Playwright under a fake `https://metamaps-test-will-denmans-projects.vercel.app`
+Serve the files through Playwright (route `/api/ratings` to `require('api/ratings.js')`) under a fake `https://metamaps-test-will-denmans-projects.vercel.app`
 host with `page.route()` so the key's referrer check passes. Prefer `?mock`; real searches
 use the daily quota. Map tiles may show grey "no imagery" squares in the sandbox (network),
 that's not an app bug.

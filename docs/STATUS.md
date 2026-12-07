@@ -59,6 +59,13 @@ Tested headless (mock + one real "pizza" search in La Vila Joiosa).
 Also: iOS location needs Settings → Privacy & Security → Location Services → Safari Websites
 set to "While Using" or "Ask"; otherwise the app falls back to San Francisco. `?debug` shows why.
 
+## Combined score (branch `claude/next`, 2026-12-07)
+Built: backend + matching + combined score + expandable per-site breakdown, tested with sample
+data. Waiting on: Tripadvisor (Terra) developer key → verify adapter against Terra docs;
+Yelp trial to be started just before the US trip (a few months out; 30-day trial, 5,000 calls,
+then ~$229/mo — don't let it roll into paid without deciding). Make the site private before
+real Yelp/Tripadvisor data goes live (personal-use only; their terms likely forbid blending).
+
 ## Plan
 - Phase 1 — Working again: billing, fix bugs above, loading/error states, escaping.
 - Phase 2 — Modernise: move to Places API (New) (`Place.searchNearby` / `searchByText`,

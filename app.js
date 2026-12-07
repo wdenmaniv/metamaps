@@ -10,6 +10,7 @@
 // (map tiles still load). Useful for UI work without spending quota.
 
 import { mockSearch } from "./mock.js";
+import { fetchSources, combine, searchLinks, SOURCE_INFO } from "./sources.js";
 
 const FALLBACK_CENTER = { lat: 37.7749, lng: -122.4194 }; // San Francisco
 const DEFAULT_QUERY = "top sights";
@@ -371,6 +372,7 @@ function listItem(place, i) {
   li.className = "place";
   li.dataset.index = i;
 
+  const row = el("div", "place-row");
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "place-btn";
@@ -378,14 +380,86 @@ function listItem(place, i) {
 
   const rankEl = el("span", "rank", String(i + 1));
   const body = el("span", "place-body");
-  body.append(
-    el("strong", "place-name", place.name),
-    el("span", "place-meta", metaText(place)),
-  );
+  const meta = el("span", "place-meta", metaText(place));
+  body.append(el("strong", "place-name", place.name), meta);
   if (place.address) body.append(el("span", "place-address", place.address));
   btn.append(rankEl, body);
-  li.append(btn);
+
+  const expand = document.createElement("button");
+  expand.type = "button";
+  expand.className = "expand-btn";
+  expand.setAttribute("aria-expanded", "false");
+  expand.setAttribute("aria-label", `Ratings by site for ${place.name}`);
+  expand.textContent = "▾";
+
+  const details = el("div", "breakdown");
+  details.hidden = true;
+  expand.addEventListener("click", () => {
+    const open = details.hidden;
+    details.hidden = !open;
+    expand.setAttribute("aria-expanded", String(open));
+    li.classList.toggle("expanded", open);
+  });
+
+  row.append(btn, expand);
+  li.append(row, details);
+
+  // Show Google's numbers now; add the other sites when they arrive.
+  renderBreakdown(details, place, { sources: [], checked: [] }, true);
+  fetchSources(place).then((extra) => {
+    if (!li.isConnected) return; // results were replaced by a newer search
+    const c = combine(place, extra);
+    if (c.rows.length > 1) {
+      meta.replaceChildren(
+        el("span", "combined", `★ ${c.combined.toFixed(1)}`),
+        ` combined · ${c.total.toLocaleString()} reviews · ${c.rows.length} sites`,
+      );
+    }
+    renderBreakdown(details, place, extra, false);
+  });
   return li;
+}
+
+function renderBreakdown(box, place, extra, loading) {
+  const c = combine(place, extra);
+  const rows = c.rows.map((r) => {
+    const info = SOURCE_INFO[r.id] || { name: r.name, color: "#5f6368" };
+    const line = el("div", "src-row");
+    const badge = el("span", "src-name", info.name);
+    badge.style.setProperty("--src", info.color);
+    const score = el("span", "src-score", `★ ${r.rating.toFixed(1)}`);
+    const count = el("span", "src-count", `${r.reviews.toLocaleString()} reviews`);
+    line.append(badge, score, count);
+    if (r.url) line.append(link(`Open on ${info.name}`, r.url, "src-link"));
+    return line;
+  });
+  if (!rows.length) rows.push(el("div", "src-none", "No ratings yet."));
+
+  const parts = [...rows];
+  if (c.rows.length > 1) {
+    parts.push(el("p", "src-note",
+      `Combined ★ ${c.combined.toFixed(1)} is the average of all ${c.total.toLocaleString()} reviews across these sites.`));
+  }
+  if (loading) {
+    parts.push(el("p", "src-note", "Checking other sites…"));
+  } else {
+    const links = searchLinks(place, extra);
+    if (links.length) {
+      const wrap = el("div", "src-links");
+      links.forEach((l) => wrap.append(link(l.label + " ↗", l.url, `find-link find-${l.id}`)));
+      parts.push(wrap);
+    }
+    if (extra.failed) parts.push(el("p", "src-note", "Couldn't reach the other review sites right now."));
+  }
+  box.replaceChildren(...parts);
+}
+
+function link(text, href, className) {
+  const a = el("a", className, text);
+  a.href = href;
+  a.target = "_blank";
+  a.rel = "noopener";
+  return a;
 }
 
 function metaText(p) {

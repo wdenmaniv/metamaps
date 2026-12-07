@@ -135,20 +135,81 @@ button { font: inherit; cursor: pointer; }
 
 .place { margin-bottom: 8px; }
 
-.place-btn {
+.place-row {
   display: flex;
-  gap: 12px;
-  width: 100%;
-  padding: 14px;
-  text-align: left;
-  color: inherit;
+  align-items: stretch;
   background: var(--card);
   border: 1px solid transparent;
   border-radius: 10px;
   box-shadow: 0 1px 3px rgba(0,0,0,0.08);
 }
-.place-btn:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.12); }
-.place.selected .place-btn { border-color: var(--accent); background: var(--selected); }
+.place-row:hover { box-shadow: 0 3px 10px rgba(0,0,0,0.12); }
+.place.selected .place-row { border-color: var(--accent); background: var(--selected); }
+.place.expanded .place-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+.place-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 12px;
+  padding: 14px 4px 14px 14px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 10px 0 0 10px;
+}
+
+.expand-btn {
+  flex: none;
+  width: 48px; /* comfortable touch target */
+  font-size: 18px;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-left: 1px solid #f1f3f4;
+  border-radius: 0 10px 10px 0;
+  transition: transform 0.15s ease;
+}
+.expand-btn[aria-expanded="true"] { color: var(--accent); }
+.place.expanded .expand-btn { transform: scaleY(-1); border-left: none; border-right: 1px solid #f1f3f4; }
+
+.combined { font-weight: 600; color: var(--text); }
+
+.breakdown {
+  padding: 10px 14px 12px;
+  background: var(--card);
+  border: 1px solid #e8eaed;
+  border-top: none;
+  border-radius: 0 0 10px 10px;
+  font-size: 14px;
+}
+.breakdown[hidden] { display: none; }
+
+.src-row {
+  display: grid;
+  grid-template-columns: 96px auto 1fr;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f1f3f4;
+}
+.src-name { font-weight: 600; color: var(--src); }
+.src-score { font-weight: 600; }
+.src-count { color: var(--muted); }
+.src-link { grid-column: 1 / -1; font-size: 13px; color: var(--accent); }
+.src-note, .src-none { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+.src-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.find-link {
+  padding: 6px 12px;
+  font-size: 13px;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+}
+.find-yelp { color: #d32323; }
+.find-tripadvisor { color: #00875a; }
 
 .rank {
   flex: none;
