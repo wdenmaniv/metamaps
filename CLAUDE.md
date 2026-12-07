@@ -8,12 +8,22 @@ Mobile-first web app: search Google Places for the visible map area and rank res
   at the end of every session; it is the running handoff log.
 
 ## Stack
-- Static site: `index.html` (all JS inline) + `styles.css`. No build step, no package.json.
-- Google Maps JavaScript API + legacy Places library (`PlacesService.nearbySearch`), legacy
-  `google.maps.Marker`. Both deprecated by Google; migration to `Place` class / Advanced Markers planned.
+- Static site, no build step: `index.html` (layout + Maps loader with the browser key),
+  `app.js` (all logic, ES module), `mock.js` (sample data), `styles.css`.
+- Google Maps JS API, loaded with `importLibrary`. Search = ONE `Place.searchByText` call
+  (Places API (New)) restricted to the visible map, max 20 results, sorted by `userRatingCount`.
+  "X in Y" geocodes Y first. Markers are `AdvancedMarkerElement` (needs a Map ID; currently
+  `DEMO_MAP_ID`).
+- `?mock` in the URL = sample data, no Places calls. Use it for UI work.
 - Hosting: Vercel, auto-deploys `main`. Branch pushes get Vercel preview URLs.
-- Browser API key is in `index.html`. It is referrer-restricted (verified Dec 2026), so it only
-  works from allowed domains, not from curl or localhost unless localhost is added.
+- Browser key is referrer-restricted to `https://*.vercel.app/*` and to 4 APIs, with daily
+  quotas (Text/Nearby/GetPlace 30, Geocoding 300, Maps JS 300). It won't work from localhost.
+
+## Testing in a cloud session
+Serve the files through Playwright under a fake `https://metamaps-test-will-denmans-projects.vercel.app`
+host with `page.route()` so the key's referrer check passes. Prefer `?mock`; real searches
+use the daily quota. Map tiles may show grey "no imagery" squares in the sandbox (network),
+that's not an app bug.
 
 ## Workflow
 - Work on a `claude/*` branch → push → user checks the Vercel preview → merge to `main` to ship.

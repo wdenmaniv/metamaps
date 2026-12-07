@@ -26,13 +26,18 @@ Last updated: 2026-12-07
    inserted as raw HTML.
 
 ## Account checklist (owner: founder)
-- [ ] Google Cloud: link an active billing account to the project the key belongs to
-- [ ] Google Cloud: enable "Places API (New)"; add it to the key's API restrictions
-- [ ] Google Cloud: key website restrictions include the production domain and Vercel
-      preview domains (e.g. `metamaps-*-will-denmans-projects.vercel.app/*`)
-- [ ] Google Cloud: set a budget alert
-- [ ] Google Cloud: set daily quotas at or under the free tier so usage can never be billed
-      (Places API (New) Text Search ~30/day, Geocoding ~300/day, Maps JS loads ~300/day)
+Google Cloud project: MetaMaps (`metamaps-458307`).
+- [x] Billing upgraded from expired free trial to paid account (2026-12-07) — fixed the
+      "For development purposes only" watermark
+- [x] Places API (New) enabled
+- [x] Key: website restriction `https://*.vercel.app/*` (Google only allows a leading
+      wildcard, so per-project preview patterns aren't possible); API restriction to Maps JS,
+      Geocoding, Places, Places (New)
+- [x] Daily quotas: Places legacy 100/day; Places (New) SearchText, SearchNearby, GetPlace
+      30/day each; Geocoding 300/day; Maps JS 300/day
+- [ ] Budget alert ($5)
+- [ ] Create a real Map ID (Map Management) and replace `DEMO_MAP_ID` in app.js
+- [ ] After the new version ships: disable Places API (Legacy) or set its quota to 0
 
 ## Cost notes (checked 2026-12-07)
 - Google gives free monthly usage per SKU: Essentials 10,000, Pro 5,000, Enterprise 1,000.
@@ -40,8 +45,15 @@ Last updated: 2026-12-07
 - `rating` / `userRatingCount` are most likely Enterprise-tier fields → ~1,000 free searches/month
   if each search is ONE Text Search call. The current 25-call grid would allow only ~40.
 - Development uses fixture data (no API calls) so building costs nothing.
-- [ ] GitHub: install the Claude GitHub App on wdenmaniv/metamaps so Claude can push branches
+- [x] GitHub: Claude can push branches
 - [ ] Vercel: confirm the project is still connected to the repo and builds previews for branches
+
+## Rebuild on `claude/recovery` (2026-12-07)
+Done: Places API (New) text search (1 request/search, viewport-restricted), "X in Y" parsing,
+place-name fallback, numbered markers for all results, list ↔ map selection, loading/empty/
+error states, stale-search guard, safe text rendering, missing review counts handled,
+category chips back, desktop side-by-side / mobile Map-List toggle, `?mock` mode.
+Tested headless (mock + one real "pizza" search in La Vila Joiosa).
 
 ## Plan
 - Phase 1 — Working again: billing, fix bugs above, loading/error states, escaping.

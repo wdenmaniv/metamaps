@@ -2,238 +2,54 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MetaMaps MVP</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>MetaMaps</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div id="universal-search">
-    <input type="text" id="search-input" placeholder="Try 'pizza', 'bars in Chicago', or 'parks'" />
-    <button onclick="runUnifiedSearch()">Search</button>
-  </div>
+  <header id="top">
+    <form id="search-form" role="search">
+      <input type="search" id="search-input" autocomplete="off"
+             placeholder="Try 'pizza', 'bars in Chicago', or 'parks'" aria-label="Search places" />
+      <button type="submit">Search</button>
+    </form>
+    <nav id="chips" aria-label="Categories">
+      <button type="button" class="chip active" data-query="top sights">Top sights</button>
+      <button type="button" class="chip" data-query="restaurants">Restaurants</button>
+      <button type="button" class="chip" data-query="cafes">Cafés</button>
+      <button type="button" class="chip" data-query="bars">Bars</button>
+      <button type="button" class="chip" data-query="parks">Parks</button>
+      <button type="button" class="chip" data-query="museums">Museums</button>
+    </nav>
+  </header>
 
-  <div id="view-toggle">
-    <button onclick="showMap()">Map</button>
-    <button onclick="showList()">List</button>
-  </div>
+  <main id="app" class="view-map">
+    <section id="list-panel" aria-label="Results">
+      <p id="status" role="status" aria-live="polite"></p>
+      <ol id="places-list"></ol>
+      <button type="button" id="show-more-btn" hidden>Show more</button>
+      <p id="coverage-note">Ranked by number of Google reviews. Shows up to 20 of Google's best matches inside the visible map, so some places may be missing.</p>
+    </section>
+    <section id="map-panel">
+      <div id="map" aria-label="Map"></div>
+      <button type="button" id="redo-search" hidden>Search this area</button>
+    </section>
+  </main>
 
-  <div id="map" class="show"></div>
-  <div id="places-list"></div>
-  <div id="redo-search" onclick="redoSearch()">🔄 Redo Search in This Area</div>
+  <nav id="view-toggle" aria-label="View">
+    <button type="button" data-view="map" class="active">Map</button>
+    <button type="button" data-view="list">List</button>
+  </nav>
 
   <script>
-    let map;
-    let markers = [];
-    let allResults = [];
-    let visibleCount = 0;
-    let currentPlaceType = '';
-    let currentCenter;
-
-    function updatePlaces(newType, button) {
-      currentPlaceType = newType;
-      if (!currentCenter) currentCenter = map.getCenter();
-      runPlaceSearch(currentCenter);
-    }
-
-    function runUnifiedSearch() {
-      const query = document.getElementById("search-input").value;
-      if (!query) return;
-
-      const geocoder = new google.maps.Geocoder();
-      geocoder.geocode({ address: query }, (results, status) => {
-        if (status === "OK" && results[0]) {
-          const location = results[0].geometry.location;
-          map.setCenter(location);
-          map.setZoom(14);
-          currentPlaceType = '';
-          runPlaceSearch();
-        } else {
-          currentPlaceType = query;
-          runPlaceSearch();
-        }
-      });
-    }
-
-    document.getElementById("search-input").addEventListener("keypress", function (e) {
-      if (e.key === "Enter") runUnifiedSearch();
+    // Google Maps JS API bootstrap loader (official snippet).
+    // The key is a browser key restricted by website and by API in Google Cloud;
+    // daily quotas cap usage. It is meant to be visible in the page.
+    (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({
+      key: "AIzaSyBIS76510vyTaZ7vHJnY42wcKtyyme_JTk",
+      v: "weekly",
     });
-
-    function showMap() {
-      document.getElementById("map").classList.add("show");
-      document.getElementById("places-list").classList.remove("show");
-    }
-
-    function showList() {
-      document.getElementById("places-list").classList.add("show");
-      document.getElementById("map").classList.remove("show");
-    }
-
-    function redoSearch() {
-      runPlaceSearch();
-      document.getElementById("redo-search").style.opacity = 0;
-    }
-
-    function runPlaceSearch() {
-      markers.forEach((marker) => marker.setMap(null));
-      markers = [];
-      allResults = [];
-      visibleCount = 0;
-
-      const bounds = map.getBounds();
-      const sw = bounds.getSouthWest();
-      const ne = bounds.getNorthEast();
-      const gridRows = 5;
-      const gridCols = 5;
-
-      const latStep = (ne.lat() - sw.lat()) / (gridRows - 1);
-      const lngStep = (ne.lng() - sw.lng()) / (gridCols - 1);
-
-      let completedCalls = 0;
-      const totalCalls = gridRows * gridCols;
-      const uniquePlaces = new Map();
-
-      for (let i = 0; i < gridRows; i++) {
-        for (let j = 0; j < gridCols; j++) {
-          const lat = sw.lat() + latStep * i;
-          const lng = sw.lng() + lngStep * j;
-          const location = new google.maps.LatLng(lat, lng);
-
-          const request = {
-            location,
-            radius: 1500,
-            keyword: currentPlaceType || "top places"
-          };
-
-          const service = new google.maps.places.PlacesService(map);
-          service.nearbySearch(request, (results, status) => {
-            if (status === google.maps.places.PlacesServiceStatus.OK && results) {
-              results.forEach((place) => {
-                if (!uniquePlaces.has(place.place_id)) {
-                  uniquePlaces.set(place.place_id, place);
-                }
-              });
-            }
-
-            completedCalls++;
-            if (completedCalls === totalCalls) {
-              allResults = Array.from(uniquePlaces.values()).sort(
-                (a, b) => b.user_ratings_total - a.user_ratings_total
-              );
-              displayNextResults();
-            }
-          });
-        }
-      }
-    }
-
-    function displayNextResults() {
-      const listContainer = document.getElementById("places-list");
-      if (visibleCount === 0) listContainer.innerHTML = "";
-
-      const slice = allResults.slice(visibleCount, visibleCount + 5);
-      slice.forEach((place) => {
-        const marker = new google.maps.Marker({
-          map,
-          position: place.geometry.location,
-          title: place.name,
-        });
-        markers.push(marker);
-
-        const infoWindow = new google.maps.InfoWindow({
-          content: `<strong>${place.name}</strong><br/>⭐ ${place.rating} (${place.user_ratings_total} reviews)`,
-        });
-
-        marker.addListener("click", () => {
-          infoWindow.open(map, marker);
-        });
-
-        const placeDiv = document.createElement("div");
-        placeDiv.innerHTML = `
-          <strong>${place.name}</strong>
-          <span>⭐ ${place.rating} (${place.user_ratings_total} reviews)</span>
-        `;
-        listContainer.appendChild(placeDiv);
-      });
-
-      visibleCount += 5;
-
-      const existingBtn = document.getElementById("show-more-btn");
-      if (visibleCount < allResults.length) {
-        if (!existingBtn) {
-          const btn = document.createElement("button");
-          btn.id = "show-more-btn";
-          btn.textContent = "Show More";
-          btn.onclick = displayNextResults;
-          listContainer.appendChild(btn);
-        }
-      } else if (existingBtn) {
-        existingBtn.remove();
-      }
-    }
-
-    function initMap() {
-      const defaultLocation = { lat: 37.7749, lng: -122.4194 };
-      map = new google.maps.Map(document.getElementById("map"), {
-        center: defaultLocation,
-        zoom: 14,
-      });
-      currentCenter = defaultLocation;
-
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            const userLocation = {
-              lat: position.coords.latitude,
-              lng: position.coords.longitude,
-            };
-            map.setCenter(userLocation);
-            currentCenter = userLocation;
-
-            const userMarker = new google.maps.Marker({
-              position: userLocation,
-              map,
-              title: "You are here",
-            });
-
-            const userInfoWindow = new google.maps.InfoWindow({
-              content: "<strong>You are here</strong>",
-            });
-            userMarker.addListener("click", () => {
-              userInfoWindow.open(map, userMarker);
-            });
-            runPlaceSearch(userLocation);
-          },
-          () => {
-            currentCenter = defaultLocation;
-            runPlaceSearch(defaultLocation);
-          }
-        );
-      } else {
-        runPlaceSearch(defaultLocation);
-      }
-
-      if (window.innerWidth < 768) {
-        showMap();
-      } else {
-        document.getElementById("map").style.height = "60%";
-        document.getElementById("places-list").style.height = "30%";
-      }
-
-      google.maps.event.addListener(map, "dragend", () => {
-        document.getElementById("redo-search").style.display = "block";
-        document.getElementById("redo-search").style.opacity = 1;
-      });
-
-      google.maps.event.addListener(map, "zoom_changed", () => {
-        document.getElementById("redo-search").style.display = "block";
-        document.getElementById("redo-search").style.opacity = 1;
-      });
-    }
   </script>
-  <script
-    async
-    defer
-    src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBIS76510vyTaZ7vHJnY42wcKtyyme_JTk&libraries=places,geometry&callback=initMap">
-  </script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
