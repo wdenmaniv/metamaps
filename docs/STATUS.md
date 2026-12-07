@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-07
 
-## Current state of `main` (commit 463d90a, 30 Apr 2025)
+## State of `main` before the Dec 2026 rebuild (commit 463d90a, 30 Apr 2025)
 - One smart search bar: tries the query as an address (geocode) first, otherwise uses it as a
   place keyword. The category buttons from earlier versions were removed.
 - Search = 5×5 grid of `nearbySearch` calls (radius 1500 m) over the viewport, dedupe by
@@ -37,7 +37,8 @@ Google Cloud project: MetaMaps (`metamaps-458307`).
       30/day each; Geocoding 300/day; Maps JS 300/day
 - [x] Budget alert ($5)
 - [x] Map ID "MetaMaps" (vector) created and used in app.js
-- [ ] After the new version ships: disable Places API (Legacy) or set its quota to 0
+- [x] Rebuild shipped to production 2026-12-07 (PR #1). Legacy Places API removed from the key's
+      API restrictions; disable the API itself in APIs & Services if not done
 
 ## Cost notes (checked 2026-12-07)
 - Google gives free monthly usage per SKU: Essentials 10,000, Pro 5,000, Enterprise 1,000.
@@ -48,12 +49,15 @@ Google Cloud project: MetaMaps (`metamaps-458307`).
 - [x] GitHub: Claude can push branches
 - [ ] Vercel: confirm the project is still connected to the repo and builds previews for branches
 
-## Rebuild on `claude/recovery` (2026-12-07)
+## Rebuild — LIVE on main since 2026-12-07 (PR #1)
 Done: Places API (New) text search (1 request/search, viewport-restricted), "X in Y" parsing,
 place-name fallback, numbered markers for all results, list ↔ map selection, loading/empty/
 error states, stale-search guard, safe text rendering, missing review counts handled,
 category chips back, desktop side-by-side / mobile Map-List toggle, `?mock` mode.
 Tested headless (mock + one real "pizza" search in La Vila Joiosa).
+
+Also: iOS location needs Settings → Privacy & Security → Location Services → Safari Websites
+set to "While Using" or "Ask"; otherwise the app falls back to San Francisco. `?debug` shows why.
 
 ## Plan
 - Phase 1 — Working again: billing, fix bugs above, loading/error states, escaping.
