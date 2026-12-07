@@ -1,0 +1,31 @@
+# Meta Maps — notes for Claude sessions
+
+Mobile-first web app: search Google Places for the visible map area and rank results by
+**review count** (not star rating). No sign-in, no backend (yet).
+
+## Read first
+- `docs/STATUS.md`: current state, known problems, account checklist, roadmap. Keep it updated
+  at the end of every session; it is the running handoff log.
+
+## Stack
+- Static site, no build step: `index.html` (layout + Maps loader with the browser key),
+  `app.js` (all logic, ES module), `mock.js` (sample data), `styles.css`.
+- Google Maps JS API, loaded with `importLibrary`. Search = ONE `Place.searchByText` call
+  (Places API (New)) restricted to the visible map, max 20 results, sorted by `userRatingCount`.
+  "X in Y" geocodes Y first. Markers are `AdvancedMarkerElement` (Map ID "MetaMaps",
+  `570f0812d63e49e50e40eb33`, vector).
+- `?mock` in the URL = sample data, no Places calls. Use it for UI work.
+- Hosting: Vercel, auto-deploys `main`. Branch pushes get Vercel preview URLs.
+- Browser key is referrer-restricted to `https://*.vercel.app/*` and to 4 APIs, with daily
+  quotas (Text/Nearby/GetPlace 30, Geocoding 300, Maps JS 300). It won't work from localhost.
+
+## Testing in a cloud session
+Serve the files through Playwright under a fake `https://metamaps-test-will-denmans-projects.vercel.app`
+host with `page.route()` so the key's referrer check passes. Prefer `?mock`; real searches
+use the daily quota. Map tiles may show grey "no imagery" squares in the sandbox (network),
+that's not an app bug.
+
+## Workflow
+- Work on a `claude/*` branch → push → user checks the Vercel preview → merge to `main` to ship.
+- Never commit server-side secrets (Yelp/TripAdvisor/LLM keys). Those go in Vercel env vars
+  and are used only from serverless functions in `api/`.
