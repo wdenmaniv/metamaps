@@ -15,9 +15,9 @@ const FALLBACK_CENTER = { lat: 37.7749, lng: -122.4194 }; // San Francisco
 const DEFAULT_QUERY = "top sights";
 const PAGE_SIZE = 10;
 const MAX_RESULTS = 20; // Text Search (New) maximum per request
-// Advanced markers need a Map ID. DEMO_MAP_ID works for testing; replace with a Map ID
-// created in Google Cloud → Google Maps Platform → Map Management for production.
-const MAP_ID = "DEMO_MAP_ID";
+// Map ID from Google Cloud → Google Maps Platform → Map Management ("MetaMaps", vector).
+// Required for advanced markers. Not a secret.
+const MAP_ID = "570f0812d63e49e50e40eb33";
 const MOCK = new URLSearchParams(location.search).has("mock");
 
 const els = {

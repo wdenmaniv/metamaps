@@ -12,8 +12,8 @@ Mobile-first web app: search Google Places for the visible map area and rank res
   `app.js` (all logic, ES module), `mock.js` (sample data), `styles.css`.
 - Google Maps JS API, loaded with `importLibrary`. Search = ONE `Place.searchByText` call
   (Places API (New)) restricted to the visible map, max 20 results, sorted by `userRatingCount`.
-  "X in Y" geocodes Y first. Markers are `AdvancedMarkerElement` (needs a Map ID; currently
-  `DEMO_MAP_ID`).
+  "X in Y" geocodes Y first. Markers are `AdvancedMarkerElement` (Map ID "MetaMaps",
+  `570f0812d63e49e50e40eb33`, vector).
 - `?mock` in the URL = sample data, no Places calls. Use it for UI work.
 - Hosting: Vercel, auto-deploys `main`. Branch pushes get Vercel preview URLs.
 - Browser key is referrer-restricted to `https://*.vercel.app/*` and to 4 APIs, with daily
