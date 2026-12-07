@@ -29,6 +29,7 @@ const els = {
   list: document.getElementById("places-list"),
   more: document.getElementById("show-more-btn"),
   redo: document.getElementById("redo-search"),
+  locate: document.getElementById("locate-btn"),
   viewToggle: document.getElementById("view-toggle"),
 };
 
@@ -40,6 +41,8 @@ const state = {
   searchId: 0,
   movingProgrammatically: false,
   selectedIndex: -1,
+  userActed: false, // the user searched, tapped a category or moved the map
+  userDot: null,
 };
 
 let map, infoWindow, Place, AdvancedMarkerElement, Geocoder;
@@ -52,6 +55,10 @@ init().catch((err) => {
 });
 
 async function init() {
+  // Ask for location right away so the permission prompt appears while the map loads.
+  // No timeout: on iOS the timeout can run out while the prompt is still on screen.
+  const locationPromise = requestLocation();
+
   const [{ Map, InfoWindow }, places, markerLib, geocoding] = await Promise.all([
     google.maps.importLibrary("maps"),
     google.maps.importLibrary("places"),
@@ -62,9 +69,10 @@ async function init() {
   AdvancedMarkerElement = markerLib.AdvancedMarkerElement;
   Geocoder = geocoding.Geocoder;
 
-  const start = await getStartLocation();
+  // Use the location if it arrives quickly; otherwise start at the fallback and move later.
+  const quick = await Promise.race([locationPromise, wait(8000).then(() => null)]);
   map = new Map(document.getElementById("map"), {
-    center: start,
+    center: quick || FALLBACK_CENTER,
     zoom: 14,
     mapId: MAP_ID,
     clickableIcons: false,
@@ -76,24 +84,65 @@ async function init() {
   infoWindow = new InfoWindow();
 
   // Show "Search this area" only after the user moves the map themselves.
-  map.addListener("dragend", showRedo);
-  map.addListener("zoom_changed", () => { if (!state.movingProgrammatically) showRedo(); });
+  map.addListener("dragend", () => { state.userActed = true; showRedo(); });
+  map.addListener("zoom_changed", () => {
+    if (!state.movingProgrammatically) { state.userActed = true; showRedo(); }
+  });
 
   bindUi();
   await whenIdle();
+  if (quick) showUserDot(quick);
   runSearch(DEFAULT_QUERY);
+
+  if (!quick) {
+    // Permission granted late (or slow GPS): move there unless the user already started exploring.
+    const late = await locationPromise;
+    if (late && !state.userActed) goToLocation(late);
+  }
 }
 
-function getStartLocation() {
+function requestLocation() {
   return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve(FALLBACK_CENTER);
+    if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => resolve(FALLBACK_CENTER),
-      { timeout: 6000, maximumAge: 300000 }
+      () => resolve(null),
+      { maximumAge: 300000 }
     );
   });
 }
+
+async function goToLocation(loc) {
+  showUserDot(loc);
+  state.movingProgrammatically = true;
+  map.setCenter(loc);
+  if (map.getZoom() < 13) map.setZoom(14);
+  await whenIdle();
+  state.movingProgrammatically = false;
+  runSearch(state.query);
+}
+
+function showUserDot(loc) {
+  if (!state.userDot) {
+    const dot = el("div", "user-dot");
+    state.userDot = new AdvancedMarkerElement({ map, content: dot, title: "You are here", zIndex: 1000 });
+  }
+  state.userDot.position = loc;
+}
+
+async function locateMe() {
+  els.locate.disabled = true;
+  const loc = await requestLocation();
+  els.locate.disabled = false;
+  if (!loc) {
+    setStatus("Location unavailable. Allow location access for this site in your browser settings.", "error");
+    return;
+  }
+  setView("map");
+  goToLocation(loc);
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function bindUi() {
   els.form.addEventListener("submit", (e) => {
@@ -101,6 +150,7 @@ function bindUi() {
     const q = els.input.value.trim();
     if (!q) return;
     els.input.blur();
+    state.userActed = true;
     setActiveChip(null);
     handleQuery(q);
   });
@@ -109,12 +159,14 @@ function bindUi() {
     const chip = e.target.closest(".chip");
     if (!chip) return;
     els.input.value = "";
+    state.userActed = true;
     setActiveChip(chip);
     runSearch(chip.dataset.query);
   });
 
   els.more.addEventListener("click", renderNextPage);
   els.redo.addEventListener("click", () => runSearch(state.query));
+  els.locate.addEventListener("click", locateMe);
 
   els.viewToggle.addEventListener("click", (e) => {
     const btn = e.target.closest("button[data-view]");
