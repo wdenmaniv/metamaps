@@ -25,9 +25,13 @@ Mobile-first web app: search Google Places for the visible map area and rank res
   localStorage 7 days. Only answers requests from metamaps*.vercel.app pages.
 - Client side: `sources.js` fetches per place and computes the combined score
   (review-weighted average, rating scaled to 5). No keys set → Google only + "Find on" links.
+- Taste: `traits.js` (place → category + trait ids), `taste.js` (saved reactions in
+  localStorage, per-category weights, "For you" scoring; design in docs/ROADMAP.md §1c).
+  Search requests atmosphere fields too (Enterprise + Atmosphere SKU). Field names verified
+  against the live JS API 2026-12-09.
 - Hosting: Vercel, auto-deploys `main`. Branch pushes get Vercel preview URLs.
 - Browser key is referrer-restricted to `https://*.vercel.app/*` and to 4 APIs, with daily
-  quotas (Text/Nearby/GetPlace 30, Geocoding 300, Maps JS 300). It won't work from localhost.
+  quotas (Text/Nearby 30, GetPlace 30 → ask to raise to ~100 for the Saved view, Geocoding 300, Maps JS 300). It won't work from localhost.
 
 ## Testing in a cloud session
 Serve the files through Playwright (route `/api/ratings` to `require('api/ratings.js')`) under a fake `https://metamaps-test-will-denmans-projects.vercel.app`

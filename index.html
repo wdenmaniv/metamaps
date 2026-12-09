@@ -20,12 +20,16 @@
       <button type="button" class="chip" data-query="bars">Bars</button>
       <button type="button" class="chip" data-query="parks">Parks</button>
       <button type="button" class="chip" data-query="museums">Museums</button>
+      <button type="button" class="chip" data-query="bookstores">Bookstores</button>
+      <button type="button" class="chip chip-saved" data-action="saved">♥ Saved</button>
     </nav>
   </header>
 
   <main id="app" class="view-map">
     <section id="list-panel" aria-label="Results">
+      <div id="taste-panel" hidden></div>
       <p id="status" role="status" aria-live="polite"></p>
+      <div id="sort-bar" hidden></div>
       <ol id="places-list"></ol>
       <button type="button" id="show-more-btn" hidden>Show more</button>
       <p id="coverage-note">Ranked by number of Google reviews. Shows up to 20 of Google's best matches inside the visible map, so some places may be missing.</p>
@@ -38,6 +42,8 @@
       </button>
     </section>
   </main>
+
+  <dialog id="save-sheet" aria-label="Save place"></dialog>
 
   <nav id="view-toggle" aria-label="View">
     <button type="button" data-view="map" class="active">Map</button>

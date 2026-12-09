@@ -55,14 +55,44 @@ later depend on it.
   Marketplace); no accounts. (b) Sign in with Google (more setup, only worth it if the app
   goes public). **Recommend (a)** for personal use.
 
-### Phase 1c — Recommendations (1–2 sessions)
-- **Taste profile** computed from favorites: most common `primaryType`s, price level,
-  typical rating/review range, "been there" weighted higher.
-- **"For you" chip:** runs the normal one-request search for your top type(s) in the visible
-  map, then re-orders by similarity to your profile (type match, price match, rating).
-  Clearly labelled as a different sort from "most reviewed".
-- **"More like this"** button on a saved place: same `primaryType` near the current map.
-- Optional later: Gemini with Maps grounding to explain *why* ("similar cosy wine bars").
+### Phase 1c — Taste theses & recommendations (design agreed 2026-12-09)
+**Principle (from the founder):** a place is more than its rating. Recommendations must learn
+*what it is about a place* you like — kind of place, price, setting, menu, vibe/aesthetic,
+what reviewers keep saying — and refine that per category with every reaction.
+
+- **Per-category thesis.** Every reaction belongs to the place's category (bar, café,
+  bookstore, restaurant, museum, outdoors, sight, shop, hotel). Liking a bar teaches only the
+  bar thesis; it does not change bookstore recommendations.
+- **Cross-category traits only when proven.** A trait you explicitly picked in 2+ different
+  categories (e.g. "quiet") becomes a light global preference (30% weight). Place kinds
+  ("wine bar") never transfer.
+- **Evidence strength.** Saved place: +1 per trait (+0.5 if "Been there"). Trait you picked
+  as the reason you like it: +3. "Not for me": −1 per trait, −3 per trait you picked as the
+  reason. Averaged per reaction within a category.
+- **Thesis shown to you** ("Your taste" in Saved): only traits you picked or that appear in
+  2+ of your places — no over-claiming from one place's incidental features.
+- **"For you" sort** scores each result against *its own* category's thesis (+ global
+  traits) and shows why ("For you: outdoor seating, mid-priced").
+
+**v1 — BUILT 2026-12-09** (branch `claude/next`): traits from Google type, price and
+atmosphere attributes (outdoor seating, live music, dogs, groups, cocktails, wine, coffee,
+brunch…), vibe words from Google summaries where present, reputation (top rated / hidden gem
+/ very popular). Save sheet with "I like it / Not for me", "Want to go / Been there", trait
+chips, note. Saved view + taste panel. "For you" sort. All on-device.
+
+**v2 — deeper "what is this place" (needs Gemini setup from feature 2):**
+- Per place, Gemini with Maps grounding returns a structured profile: vibe/atmosphere,
+  aesthetic (décor, light, music), menu highlights & specialities, price feel, crowd,
+  recurring praise/complaints. Mapped to trait ids (extend `TRAITS` in traits.js) and fed
+  through `place.extraTraits`, so the thesis model doesn't change.
+- Fetched when you open the save sheet (so you can pick from richer traits) and for the top
+  ~10 results when "For you" is on; session cache only (Google content).
+- Optional: Gemini writes a one-paragraph plain-language thesis per category from the trait
+  weights + your notes ("You like relaxed, mid-priced bars with outdoor space and good
+  cocktails; you avoid loud sports bars"). Stored as your data, editable.
+
+**v3:** sync across devices (Phase 1b), "More like this" on a saved place, thesis editing
+(pin / remove a trait).
 
 ---
 
@@ -142,7 +172,7 @@ honest review-velocity trend from these sources.** What we can do instead:
 
 | # | Work | Depends on | Your setup | Cost |
 |---|---|---|---|---|
-| 1 | Favorites on device (1a) | — | none | $0 |
+| 1 | Favorites + taste theses v1 — **built, on preview** | — | Raise GetPlace daily quota to ~100 | $0 |
 | 2 | Review summaries (Google native + Gemini fallback) | — | Enable Gemini API + key + quota | likely $0 within free allowances |
 | 3 | Tripadvisor connection verified | TA key | Sign up for Terra | 1,000 free lookups |
 | 4 | Local favorites v1 + calibration | 3 (and 2 optional) | Label ~30 places | small |

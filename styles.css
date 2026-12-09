@@ -349,3 +349,122 @@ button { font: inherit; cursor: pointer; }
   z-index: 100;
   pointer-events: none;
 }
+
+/* ---------- saving & taste ---------- */
+
+.heart-btn {
+  flex: none;
+  width: 44px;
+  font-size: 20px;
+  color: var(--muted);
+  background: none;
+  border: none;
+}
+.heart-btn.on { color: #d93025; }
+.heart-btn.off { color: #9aa0a6; font-size: 16px; }
+
+.chip-saved { color: #d93025; }
+.chip-saved.active { color: #d93025; background: #fce8e6; border-color: #d93025; }
+
+#sort-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 10px;
+  font-size: 13px;
+}
+#sort-bar[hidden] { display: none; }
+#sort-bar .sort-label { color: var(--muted); margin-right: 2px; }
+#sort-bar button {
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+#sort-bar button.active { color: var(--accent); background: var(--selected); border-color: var(--accent); }
+#sort-bar button:disabled { opacity: 0.45; cursor: default; }
+
+.place-why { font-size: 13px; color: #188038; }
+.place-note { font-size: 13px; color: var(--muted); font-style: italic; }
+
+#taste-panel {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  background: var(--card);
+  border-radius: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+#taste-panel[hidden] { display: none; }
+.taste-title { margin: 0 0 6px; font-size: 16px; }
+.taste-empty, .taste-general { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.45; }
+.taste-card { padding: 8px 0; border-top: 1px solid #f1f3f4; font-size: 14px; }
+.taste-card:first-of-type { border-top: none; }
+.taste-count { color: var(--muted); font-size: 13px; }
+.taste-likes, .taste-avoids { margin: 4px 0 0; font-size: 13px; line-height: 1.4; }
+.taste-likes { color: #188038; }
+.taste-avoids { color: #c5221f; }
+
+/* bottom sheet on phones, centred card on desktop */
+#save-sheet {
+  width: min(520px, 100%);
+  max-height: 85dvh;
+  margin: auto auto 0;
+  padding: 18px 16px calc(16px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  border: none;
+  border-radius: 16px 16px 0 0;
+  box-shadow: 0 -4px 24px rgba(0,0,0,0.2);
+  font-family: inherit;
+  color: var(--text);
+}
+#save-sheet::backdrop { background: rgba(0,0,0,0.35); }
+@media (min-width: 768px) {
+  #save-sheet { margin: auto; border-radius: 16px; }
+}
+.sheet-title { margin: 0; font-size: 18px; }
+.sheet-sub { margin: 4px 0 12px; font-size: 13px; color: var(--muted); }
+.sheet-q { margin: 14px 0 6px; font-size: 14px; font-weight: 600; }
+
+.seg { display: flex; gap: 6px; margin-bottom: 8px; }
+.seg button {
+  flex: 1;
+  padding: 10px;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.seg button.active { color: var(--accent); background: var(--selected); border-color: var(--accent); font-weight: 600; }
+.seg.small button { padding: 7px; font-size: 14px; }
+
+.trait-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.trait-group-name { width: 100%; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.trait-chip {
+  padding: 7px 12px;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.trait-chip.on { color: #fff; background: var(--accent); border-color: var(--accent); }
+
+.sheet-note {
+  width: 100%;
+  min-height: 60px;
+  margin-top: 12px;
+  padding: 10px;
+  font: 15px/1.4 inherit;
+  font-family: inherit;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  resize: vertical;
+}
+.sheet-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.sheet-actions .link-btn { margin-right: auto; color: #c5221f; background: none; border: none; padding: 8px 4px; }
+.primary-btn, .ghost-btn { padding: 10px 18px; font-size: 15px; font-weight: 500; border-radius: 20px; }
+.primary-btn { color: #fff; background: var(--accent); border: none; }
+.ghost-btn { color: var(--text); background: none; border: 1px solid var(--border); }

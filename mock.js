@@ -13,7 +13,19 @@ export async function mockSearch(query, bounds) {
   const rand = mulberry32(seed);
   const label = query.replace(/\b\w/g, (c) => c.toUpperCase());
 
+  const kinds = KINDS.find(([re]) => re.test(query))?.[1] || ["tourist_attraction", "museum", "park"];
+  const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+  const tri = () => (rand() < 0.45 ? true : rand() < 0.6 ? false : null);
+
   return Array.from({ length: 20 }, (_, i) => ({
+    primaryType: kinds[i % kinds.length],
+    primaryTypeDisplayName: kinds[i % kinds.length].replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+    types: [kinds[i % kinds.length], "point_of_interest", "establishment"],
+    priceLevel: pick(["INEXPENSIVE", "MODERATE", "MODERATE", "EXPENSIVE", undefined]),
+    editorialSummary: `${pick(VIBES)} spot with ${pick(VIBES).toLowerCase()} feel.`,
+    hasOutdoorSeating: tri(), hasLiveMusic: tri(), allowsDogs: tri(), isGoodForGroups: tri(),
+    servesCocktails: tri(), servesWine: tri(), servesBeer: tri(), servesCoffee: tri(),
+    isReservable: tri(),
     id: `mock-${seed}-${i}`,
     displayName: `${NAMES[i % NAMES.length]} ${label}`,
     location: {
@@ -26,6 +38,17 @@ export async function mockSearch(query, bounds) {
     googleMapsURI: "",
   }));
 }
+
+const KINDS = [
+  [/bar|pub|drink|cocktail|wine/i, ["bar", "cocktail_bar", "wine_bar", "pub"]],
+  [/caf|coffee/i, ["cafe", "coffee_shop", "bakery"]],
+  [/book/i, ["book_store", "book_store", "library"]],
+  [/restaurant|food|pizza|eat/i, ["restaurant", "italian_restaurant", "seafood_restaurant", "spanish_restaurant"]],
+  [/park|beach|outdoor/i, ["park", "beach", "garden"]],
+  [/museum|gallery|art/i, ["museum", "art_gallery"]],
+];
+const VIBES = ["Cozy", "Lively", "Quiet", "Historic", "Modern", "Quirky vintage", "Upscale", "Casual",
+  "Romantic", "Craft-focused", "Rooftop terrace", "Neighborhood"];
 
 function mulberry32(a) {
   return () => {

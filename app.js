@@ -11,6 +11,8 @@
 
 import { mockSearch } from "./mock.js";
 import { fetchSources, combine, searchLinks, SOURCE_INFO } from "./sources.js";
+import { ATTRIBUTE_FIELDS, categoryOf, traitsOf, traitLabel, traitGroup, CATEGORY_LABELS } from "./traits.js";
+import * as taste from "./taste.js";
 
 const FALLBACK_CENTER = { lat: 37.7749, lng: -122.4194 }; // San Francisco
 const DEFAULT_QUERY = "top sights";
@@ -20,6 +22,16 @@ const MAX_RESULTS = 20; // Text Search (New) maximum per request
 // Required for advanced markers. Not a secret.
 const MAP_ID = "570f0812d63e49e50e40eb33";
 const MOCK = new URLSearchParams(location.search).has("mock");
+// One search returns everything the list, the combined score and the taste engine need.
+// (Atmosphere fields put this in the Text Search "Enterprise + Atmosphere" SKU: 1,000 free/month,
+// which the 30/day quota stays under.)
+const SEARCH_FIELDS = [
+  "id", "displayName", "location", "rating", "userRatingCount", "formattedAddress", "googleMapsURI",
+  "primaryType", "primaryTypeDisplayName", "types", "priceLevel",
+  "editorialSummary", "reviewSummary", "generativeSummary",
+  ...ATTRIBUTE_FIELDS,
+];
+const knownPlaces = new Map(); // id → normalised place, this session only
 
 const els = {
   app: document.getElementById("app"),
@@ -32,6 +44,9 @@ const els = {
   redo: document.getElementById("redo-search"),
   locate: document.getElementById("locate-btn"),
   viewToggle: document.getElementById("view-toggle"),
+  sortBar: document.getElementById("sort-bar"),
+  tastePanel: document.getElementById("taste-panel"),
+  sheet: document.getElementById("save-sheet"),
 };
 
 const state = {
@@ -43,6 +58,8 @@ const state = {
   movingProgrammatically: false,
   selectedIndex: -1,
   locationInfo: "not requested",
+  mode: "search",   // "search" | "saved"
+  sort: "reviews",  // "reviews" | "foryou"
   userActed: false, // the user searched, tapped a category or moved the map
   userDot: null,
 };
@@ -203,6 +220,12 @@ function bindUi() {
   els.chips.addEventListener("click", (e) => {
     const chip = e.target.closest(".chip");
     if (!chip) return;
+    if (chip.dataset.action === "saved") {
+      state.userActed = true;
+      setActiveChip(chip);
+      showSaved();
+      return;
+    }
     els.input.value = "";
     state.userActed = true;
     setActiveChip(chip);
@@ -210,6 +233,14 @@ function bindUi() {
   });
 
   els.more.addEventListener("click", renderNextPage);
+
+  // A save or "not for me" changes the thesis: refresh scores and the sort bar in place
+  // (without reordering the list under the user's finger).
+  taste.onChange(() => {
+    if (state.mode !== "search" || !state.results.length) return;
+    state.scores = taste.scorePlaces(state.results);
+    renderSortBar([...state.scores.values()].some((s) => s.known));
+  });
   els.redo.addEventListener("click", () => runSearch(state.query));
   els.locate.addEventListener("click", locateMe);
 
@@ -264,6 +295,8 @@ async function moveToPlaceName(text) {
 async function runSearch(query) {
   const id = ++state.searchId;
   state.query = query;
+  state.mode = "search";
+  els.tastePanel.hidden = true;
   hideRedo();
   clearResults();
   setStatus("Searching…", "loading");
@@ -276,8 +309,7 @@ async function runSearch(query) {
       ? await mockSearch(query, bounds.toJSON())
       : (await Place.searchByText({
           textQuery: query,
-          fields: ["id", "displayName", "location", "rating", "userRatingCount",
-                   "formattedAddress", "googleMapsURI"],
+          fields: SEARCH_FIELDS,
           locationRestriction: bounds,
           maxResultCount: MAX_RESULTS,
         })).places;
@@ -294,9 +326,7 @@ async function runSearch(query) {
     setStatus(`No results for "${query}" in this area. Try zooming out or another search.`, "empty");
     return 0;
   }
-  setStatus(`${state.results.length} places for "${query}", most reviewed first`);
-  addMarkers();
-  renderNextPage();
+  showResults();
   return state.results.length;
 }
 
@@ -304,20 +334,84 @@ function rank(places) {
   const seen = new Set();
   return places
     .filter((p) => p.id && !seen.has(p.id) && seen.add(p.id))
-    .map((p) => ({
-      id: p.id,
-      name: p.displayName || "Unnamed place",
-      location: p.location,
-      rating: typeof p.rating === "number" ? p.rating : null,
-      reviews: typeof p.userRatingCount === "number" ? p.userRatingCount : 0,
-      address: p.formattedAddress || "",
-      url: p.googleMapsURI || "",
-    }))
+    .map(normalisePlace)
     .sort((a, b) =>
       b.reviews - a.reviews ||
       (b.rating ?? 0) - (a.rating ?? 0) ||
       a.name.localeCompare(b.name)
     );
+}
+
+function normalisePlace(p) {
+  const place = {
+    id: p.id,
+    name: p.displayName || "Unnamed place",
+    location: p.location,
+    rating: typeof p.rating === "number" ? p.rating : null,
+    reviews: typeof p.userRatingCount === "number" ? p.userRatingCount : 0,
+    address: p.formattedAddress || "",
+    url: p.googleMapsURI || "",
+    type: p.primaryType || null,
+    typeName: p.primaryTypeDisplayName || null,
+    types: Array.isArray(p.types) ? p.types : [],
+    priceLevel: p.priceLevel || null,
+    attrs: Object.fromEntries(ATTRIBUTE_FIELDS.map((f) => [f, p[f] ?? null])),
+    summaries: [p.editorialSummary, p.reviewSummary, p.generativeSummary].map(textOf).filter(Boolean),
+  };
+  knownPlaces.set(place.id, place);
+  return place;
+}
+
+function textOf(v) {
+  if (!v) return "";
+  if (typeof v === "string") return v;
+  return String(v.text?.text ?? v.text ?? v.overview?.text ?? v.overview ?? "");
+}
+
+/** (Re)draws the current results in the current sort order. */
+function showResults() {
+  state.markers.forEach((m) => (m.map = null));
+  state.markers = [];
+  state.visible = 0;
+  state.selectedIndex = -1;
+  els.list.replaceChildren();
+  infoWindow?.close();
+
+  if (state.mode === "search") {
+    state.scores = taste.scorePlaces(state.results);
+    const canPersonalise = [...state.scores.values()].some((s) => s.known);
+    if (state.sort === "foryou" && canPersonalise) {
+      state.results.sort((a, b) => state.scores.get(b.id).score - state.scores.get(a.id).score || b.reviews - a.reviews);
+    } else {
+      state.results.sort((a, b) => b.reviews - a.reviews || (b.rating ?? 0) - (a.rating ?? 0) || a.name.localeCompare(b.name));
+    }
+    renderSortBar(canPersonalise);
+    const how = state.sort === "foryou" && canPersonalise ? "best match for your taste first" : "most reviewed first";
+    setStatus(`${state.results.length} places for "${state.query}", ${how}`);
+  } else {
+    els.sortBar.hidden = true;
+  }
+  document.getElementById("coverage-note").hidden = state.mode !== "search";
+  addMarkers();
+  renderNextPage();
+}
+
+function renderSortBar(canPersonalise) {
+  els.sortBar.hidden = false;
+  const mk = (value, label, disabled) => {
+    const b = el("button", state.sort === value ? "active" : "", label);
+    b.type = "button";
+    b.disabled = disabled;
+    if (disabled) b.title = "Save a few places with ♥ to teach MetaMaps your taste";
+    b.addEventListener("click", () => { state.sort = value; showResults(); });
+    return b;
+  };
+  els.sortBar.replaceChildren(
+    el("span", "sort-label", "Sort:"),
+    mk("reviews", "Most reviewed", false),
+    mk("foryou", "For you", !canPersonalise),
+  );
+  if (!canPersonalise && state.sort === "foryou") state.sort = "reviews";
 }
 
 function describeError(err) {
@@ -385,6 +479,19 @@ function listItem(place, i) {
   if (place.address) body.append(el("span", "place-address", place.address));
   btn.append(rankEl, body);
 
+  const heart = document.createElement("button");
+  heart.type = "button";
+  heart.className = "heart-btn";
+  const paintHeart = () => {
+    const r = taste.reactionFor(place.id);
+    heart.textContent = r?.kind === "saved" ? "♥" : r?.kind === "dismissed" ? "✕" : "♡";
+    heart.classList.toggle("on", r?.kind === "saved");
+    heart.classList.toggle("off", r?.kind === "dismissed");
+    heart.setAttribute("aria-label", r ? `Edit saved reaction to ${place.name}` : `Save ${place.name}`);
+  };
+  paintHeart();
+  heart.addEventListener("click", () => openSaveSheet(place, paintHeart));
+
   const expand = document.createElement("button");
   expand.type = "button";
   expand.className = "expand-btn";
@@ -401,11 +508,24 @@ function listItem(place, i) {
     li.classList.toggle("expanded", open);
   });
 
-  row.append(btn, expand);
+  row.append(btn, heart, expand);
+
+  if (state.mode === "saved") {
+    const r = taste.reactionFor(place.id);
+    meta.textContent = `${r?.status === "been" ? "Been there" : "Want to go"} · ${CATEGORY_LABELS[r?.category] || ""}`;
+    if (r?.note) body.append(el("span", "place-note", `“${r.note}”`));
+  } else if (state.sort === "foryou") {
+    const sc = state.scores?.get(place.id);
+    if (sc?.reasons.length) body.append(el("span", "place-why", `For you: ${sc.reasons.join(", ")}`));
+  }
   li.append(row, details);
 
   // Show Google's numbers now; add the other sites when they arrive.
   renderBreakdown(details, place, { sources: [], checked: [] }, true);
+  if (state.mode === "saved") {
+    renderBreakdown(details, place, { sources: [], checked: [] }, false);
+    return li;
+  }
   fetchSources(place).then((extra) => {
     if (!li.isConnected) return; // results were replaced by a newer search
     const c = combine(place, extra);
@@ -501,6 +621,169 @@ function selectPlace(i, { fromMap }) {
     map.panTo(place.location);
     whenIdle().then(() => (state.movingProgrammatically = false));
   }
+}
+
+// ---------- save sheet ----------
+
+function openSaveSheet(place, onDone) {
+  const existing = taste.reactionFor(place.id);
+  const traits = traitsOf(place);
+  const category = categoryOf(place);
+  let kind = existing?.kind || "saved";
+  let status = existing?.status || "want";
+  const picked = new Set(existing?.picked || []);
+
+  const sheet = els.sheet;
+  const render = () => {
+    const title = el("h2", "sheet-title", place.name);
+    const sub = el("p", "sheet-sub",
+      `Teaches your taste in ${(CATEGORY_LABELS[category] || "places").toLowerCase()}.`);
+
+    const kindRow = el("div", "seg");
+    [["saved", "♥ I like it"], ["dismissed", "✕ Not for me"]].forEach(([k, label]) => {
+      const b = el("button", kind === k ? "active" : "", label);
+      b.type = "button";
+      b.addEventListener("click", () => { kind = k; picked.clear(); render(); });
+      kindRow.append(b);
+    });
+
+    const parts = [title, sub, kindRow];
+    if (kind === "saved") {
+      const statusRow = el("div", "seg small");
+      [["want", "Want to go"], ["been", "Been there"]].forEach(([k, label]) => {
+        const b = el("button", status === k ? "active" : "", label);
+        b.type = "button";
+        b.addEventListener("click", () => { status = k; render(); });
+        statusRow.append(b);
+      });
+      parts.push(statusRow);
+    }
+
+    parts.push(el("p", "sheet-q", kind === "saved"
+      ? "What do you like about it? Pick what matters most."
+      : "What puts you off?"));
+    const groups = {};
+    traits.forEach((t) => (groups[traitGroup(t)] ||= []).push(t));
+    if (!traits.length) parts.push(el("p", "sheet-sub", "Google has no details for this place yet; your note still helps."));
+    for (const [g, ids] of Object.entries(groups)) {
+      const wrap = el("div", "trait-group");
+      wrap.append(el("span", "trait-group-name", g));
+      ids.forEach((t) => {
+        const b = el("button", `trait-chip${picked.has(t) ? " on" : ""}`, traitLabel(t, place));
+        b.type = "button";
+        b.setAttribute("aria-pressed", String(picked.has(t)));
+        b.addEventListener("click", () => { picked.has(t) ? picked.delete(t) : picked.add(t); render(); });
+        wrap.append(b);
+      });
+      parts.push(wrap);
+    }
+
+    const note = el("textarea", "sheet-note");
+    note.placeholder = kind === "saved" ? "Note (optional): what made it special?" : "Note (optional)";
+    note.value = sheet.dataset.note ?? existing?.note ?? "";
+    note.addEventListener("input", () => (sheet.dataset.note = note.value));
+    parts.push(note);
+
+    const actions = el("div", "sheet-actions");
+    if (existing) {
+      const del = el("button", "link-btn", "Remove");
+      del.type = "button";
+      del.addEventListener("click", () => { taste.forget(place.id); close(); });
+      actions.append(del);
+    }
+    const cancel = el("button", "ghost-btn", "Cancel");
+    cancel.type = "button";
+    cancel.addEventListener("click", () => close(false));
+    const save = el("button", "primary-btn", "Save");
+    save.type = "button";
+    save.addEventListener("click", () => {
+      taste.react(place, { kind, status, picked: [...picked], note: note.value });
+      close();
+    });
+    actions.append(cancel, save);
+    parts.push(actions);
+    sheet.replaceChildren(...parts);
+  };
+
+  const close = (changed = true) => {
+    delete sheet.dataset.note;
+    sheet.close();
+    if (changed) {
+      onDone?.();
+      if (state.mode === "saved") showSaved();
+    }
+  };
+  delete sheet.dataset.note;
+  render();
+  sheet.showModal();
+}
+
+// ---------- saved places & taste ----------
+
+async function showSaved() {
+  state.mode = "saved";
+  ++state.searchId; // cancel any running search
+  hideRedo();
+  renderTastePanel();
+  const saved = taste.savedPlaces();
+  if (!saved.length) {
+    state.results = [];
+    showResults();
+    setStatus("Nothing saved yet. Tap ♡ on any place to save it and teach MetaMaps your taste.", "empty");
+    return;
+  }
+  setStatus(`Loading ${saved.length} saved place${saved.length === 1 ? "" : "s"}…`, "loading");
+  const places = await Promise.all(saved.map((s) => loadPlace(s.id)));
+  if (state.mode !== "saved") return;
+  state.results = places.filter(Boolean);
+  showResults();
+  const missing = saved.length - state.results.length;
+  setStatus(`${state.results.length} saved place${state.results.length === 1 ? "" : "s"}` +
+    (missing ? ` (${missing} couldn't be loaded right now)` : ""));
+  if (state.results.length) {
+    const b = new google.maps.LatLngBounds();
+    state.results.forEach((p) => b.extend(p.location));
+    state.movingProgrammatically = true;
+    map.fitBounds(b, 60);
+    if (state.results.length === 1) map.setZoom(15);
+    whenIdle().then(() => (state.movingProgrammatically = false));
+  }
+}
+
+/** Current details for a saved place ID (Google content is fetched, not stored). */
+async function loadPlace(id) {
+  if (knownPlaces.has(id)) return knownPlaces.get(id);
+  if (MOCK || id.startsWith("mock-")) return null;
+  try {
+    const p = new Place({ id });
+    await p.fetchFields({ fields: ["id", "displayName", "location", "formattedAddress", "googleMapsURI"] });
+    return normalisePlace(p);
+  } catch (err) {
+    console.warn("Couldn't load saved place", id, err);
+    return null;
+  }
+}
+
+function renderTastePanel() {
+  const { categories, general } = taste.allTheses();
+  const box = els.tastePanel;
+  box.hidden = false;
+  const parts = [el("h2", "taste-title", "Your taste")];
+  if (!categories.length) {
+    parts.push(el("p", "taste-empty",
+      "As you save places and pick what you like about them, MetaMaps builds a picture of your taste for each kind of place, and uses it for the “For you” sort."));
+  }
+  for (const t of categories) {
+    const card = el("div", "taste-card");
+    card.append(el("strong", "", `${t.label}`), el("span", "taste-count", ` · from ${t.count} place${t.count === 1 ? "" : "s"}`));
+    if (t.likes.length) card.append(el("p", "taste-likes", `Likes: ${t.likes.map((x) => x.label).join(", ")}`));
+    if (t.avoids.length) card.append(el("p", "taste-avoids", `Avoids: ${t.avoids.map((x) => x.label).join(", ")}`));
+    parts.push(card);
+  }
+  if (general.length) {
+    parts.push(el("p", "taste-general", `Across categories you like: ${general.map((x) => x.label).join(", ")}`));
+  }
+  box.replaceChildren(...parts);
 }
 
 // ---------- small helpers ----------
