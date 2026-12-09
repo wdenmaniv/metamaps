@@ -4,8 +4,10 @@ Mobile-first web app: search Google Places for the visible map area and rank res
 **review count** (not star rating). No sign-in. Small serverless backend for other review sites.
 
 ## Read first
-- `docs/STATUS.md`: current state, known problems, account checklist, roadmap. Keep it updated
+- `docs/STATUS.md`: current state, known problems, account checklist. Keep it updated
   at the end of every session; it is the running handoff log.
+- `docs/ROADMAP.md`: build plans for favorites, review summaries, local favorites, trending,
+  including the data/terms constraints that shape them.
 
 ## Stack
 - Static site, no build step: `index.html` (layout + Maps loader with the browser key),
